@@ -187,6 +187,29 @@ Hermes Agent가 담당하는 일은 다음과 같다.
 
 Hermes Agent는 기본적으로 외부 이벤트 수집 책임을 갖지 않는다. 수집은 소스별 어댑터가 하고, Hermes Agent는 저장된 raw event와 LLM Wiki, 기존 작업 파일을 읽고 해석한다. 다만 맥락 보강 단계에서는 Hermes Agent가 가진 스킬과 도구를 통해 Teams 메시지, 로컬 프로젝트 파일, 추가 문서 같은 외부 맥락에 접근할 수 있다.
 
+## Hermes Triggering and Slack Delivery
+
+Hermes Agent는 CLI나 automation trigger를 통해 특정 스텝을 실행할 수 있다.
+
+예를 들어 수집기가 raw event 파일을 만든 뒤, 다음과 같은 방식으로 Hermes Agent를 깨울 수 있다.
+
+```text
+Hermes CLI trigger
+  -> raw event 파일 경로와 step 이름 전달
+  -> Hermes Agent가 해당 step 실행
+  -> 작업 파일 생성 또는 업데이트
+  -> 사용자 확인이 필요하면 Slack으로 메시지 전달
+```
+
+여기서 CLI는 Hermes에게 작업을 넣는 트리거 역할을 한다. Slack 메시지 전송 자체는 CLI가 직접 처리하기보다 Hermes Gateway 또는 Hermes의 Slack integration을 통해 수행하는 방향으로 둔다.
+
+따라서 초기 가정은 다음과 같다.
+
+- 수집기나 스케줄러는 Hermes CLI 또는 Hermes automation trigger로 step 실행을 요청한다.
+- Hermes Agent는 같은 세션 맥락과 로컬 파일 시스템을 활용해 작업을 처리한다.
+- 사용자에게 보여줄 판단 초안, 승인 요청, 외부 행동 초안은 Hermes의 Slack 연동을 통해 전달한다.
+- Slack 응답은 다시 Hermes 세션의 다음 입력이 되어 다음 step으로 이어진다.
+
 ## Work File Store
 
 작업 파일 저장소는 사용자의 업무 상태를 파일로 관리한다.
@@ -240,19 +263,25 @@ sequenceDiagram
     participant C as 소스별 수집 런타임
     participant A as 트리거 어댑터
     participant R as Raw 이벤트 파일
+    participant T as Hermes CLI/Trigger
     participant L as Hermes Agent
     participant W as LLM Wiki
     participant F as 작업 파일
+    participant G as Hermes Slack Gateway
     participant U as Slack 사용자 인터페이스
 
     S->>C: 주기적으로 수집기 실행
     C->>A: Teams/Email/Jira 이벤트 제공
     A->>R: 새 이벤트를 raw 파일로 저장
+    S->>T: 처리할 raw event와 step 전달
+    T->>L: Hermes step 실행 요청
     L->>R: raw 이벤트 읽기
     L->>W: 도메인 맥락 읽기
     L->>F: 기존 작업 파일 검색
-    L->>U: 판단 초안과 계획 전송
-    U->>L: 승인, 보완, 보류, 내 일 아님
+    L->>G: 판단 초안과 계획 전달
+    G->>U: Slack 메시지 전송
+    U->>G: 승인, 보완, 보류, 내 일 아님
+    G->>L: 사용자 응답 전달
     L->>F: 작업 파일 생성 또는 업데이트
 ```
 
